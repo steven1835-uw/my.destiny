@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UW 餘韻 ｜ 專屬冷萃需求單</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        /* --- 品牌色票與底層邏輯 --- */
+        :root {
+            --bg-color: #F6F4EB;       /* 宣紙暖白 */
+            --primary-color: #C96541;  /* 莫蘭迪澄 */
+            --text-color: #2A4B46;     /* 深海松綠 */
+            --line-color: #D6D2C4;     
+            --font-family: 'Noto Serif TC', serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-family);
+            line-height: 1.8;
+            padding: 60px 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .uw-container { width: 100%; max-width: 720px; }
+
+        /* --- 品牌 Logo & 標題 --- */
+        .uw-header { text-align: center; margin-bottom: 80px; }
+        .uw-logo-svg { width: 50px; height: 50px; margin-bottom: 15px; stroke: var(--primary-color); fill: none; stroke-width: 1.5; }
+        .uw-brand-name { font-weight: 700; font-size: 1.8em; letter-spacing: 0.15em; margin-bottom: 30px; }
+        .uw-form-title { font-size: 1.1em; color: var(--primary-color); margin-bottom: 20px; }
+        .uw-intro { font-size: 0.9em; opacity: 0.8; text-align: justify; }
+
+        /* --- 表單結構 --- */
+        .uw-section { margin-bottom: 60px; }
+        .uw-section-title { font-size: 1.1em; font-weight: 700; margin-bottom: 25px; border-left: 3px solid var(--primary-color); padding-left: 10px; }
+        .uw-section-desc { font-size: 0.9em; color: var(--text-color); opacity: 0.8; margin-top: -15px; margin-bottom: 25px; }
+        .uw-input-group { margin-bottom: 35px; }
+        label { display: block; font-size: 0.95em; margin-bottom: 10px; font-weight: 400; }
+
+        input[type="text"], input[type="number"], select, input[type="file"] {
+            background: transparent; border: none; border-bottom: 1px solid var(--line-color);
+            color: var(--text-color); font-family: var(--font-family); font-size: 1em; padding: 10px 0; outline: none; transition: 0.3s;
+        }
+        input[type="text"]:focus, input[type="number"]:focus, select:focus { border-bottom: 1px solid var(--primary-color); }
+        input[type="text"] { width: 100%; }
+
+        /* --- 焦慮單選與完美不跳行排版 --- */
+        .uw-radio-group { display: flex; flex-direction: column; gap: 15px; }
+        .uw-radio-option { display: flex; align-items: center; font-size: 0.95em; cursor: pointer; flex-wrap: wrap; }
+        .uw-radio-option input[type="radio"] { margin-right: 12px; accent-color: var(--primary-color); }
+        
+        /* 修復 Option E 的跳行問題 */
+        .inline-text-input { flex-grow: 1; min-width: 150px; margin-left: 10px; border-bottom: 1px dashed var(--line-color) !important; padding: 2px 0 !important; }
+
+        /* --- 即時回饋視覺 --- */
+        #dynamic_summary {
+            margin-top: 25px; padding: 15px; background: rgba(201, 101, 65, 0.05); 
+            border-left: 3px solid var(--primary-color); color: var(--text-color); 
+            font-size: 0.95em; min-height: 55px; transition: all 0.3s;
+        }
+
+        .uw-boundary-check { font-size: 0.85em; opacity: 0.9; margin-bottom: 50px; display: flex; align-items: flex-start; }
+        .uw-boundary-check input[type="checkbox"] { margin-top: 5px; margin-right: 12px; accent-color: var(--primary-color); }
+
+        /* --- 送出按鈕 --- */
+        .uw-submit-btn {
+            display: block; width: 100%; background: transparent; border: 1px solid var(--primary-color);
+            color: var(--primary-color); font-family: var(--font-family); font-size: 1.1em; font-weight: 700;
+            letter-spacing: 0.1em; padding: 15px; cursor: pointer; transition: 0.3s; text-align: center;
+        }
+        .uw-submit-btn:hover { background: var(--primary-color); color: #fff; }
+
+        /* --- Loading --- */
+        #uw-loading { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(246, 244, 235, 0.95); color: var(--primary-color); justify-content: center; align-items: center; font-size: 1.2em; font-weight: 700; z-index: 9999; flex-direction: column; gap: 20px;}
+
+        /* --- 隱藏的 PDF 模板 --- */
+        #uw-pdf-template { display: none; width: 210mm; min-height: 297mm; background: var(--bg-color); color: var(--text-color); font-family: var(--font-family); padding: 30mm; }
+        .pdf-header { text-align: center; margin-bottom: 25mm; }
+        .pdf-logo { width: 30mm; height: 30mm; margin-bottom: 10mm; stroke: var(--text-color); fill: none; stroke-width: 1.5; }
+        .pdf-brand { font-size: 2em; font-weight: 700; letter-spacing: 0.15em; margin-bottom: 10mm; }
+        .pdf-title { color: var(--primary-color); font-size: 1.1em; font-weight: 400; }
+        .pdf-section { margin-bottom: 15mm; page-break-inside: avoid; }
+        .pdf-label { font-size: 0.9em; color: var(--primary-color); margin-bottom: 5mm; }
+        .pdf-value { font-size: 1em; border-bottom: 1px solid var(--line-color); padding-bottom: 5mm; line-height: 1.6; }
+        .pdf-boundary { font-size: 0.8em; margin-top: 25mm; opacity: 0.8; text-align: justify; border-top: 1px solid var(--line-color); padding-top: 10mm; }
+    </style>
+</head>
+<body>
+
+<div class="uw-container">
+    <header class="uw-header">
+        <svg class="uw-logo-svg" viewBox="0 0 100 100">
+            <path d="M 50,20 Q 80,20 80,50 Q 80,80 50,80 Q 20,80 20,50 Q 20,20 50,20 Z" />
+            <path d="M 50,20 L 50,10 Q 55,5 60,10" stroke-width="1.2" />
+        </svg>
+        <h1 class="uw-brand-name">餘 韻</h1>
+        <p class="uw-form-title">專屬冷萃需求單 (Tier 2)</p>
+        <p class="uw-intro">歡迎來到 UW 餘韻。在我們進行會面之前，請撥冗設定「萃取刻度」。您填寫的原料越純粹，我們濾出的洞見就越通透。</p>
+    </header>
+
+    <form id="uw-cold-brew-form">
+        <section class="uw-section">
+            <h2 class="uw-section-title">壹、 您的輪廓 (Context)</h2>
+            <div class="uw-input-group">
+                <input type="text" id="client_name" required placeholder="您的尊姓大名 (例如：Steven)">
+            </div>
+            <div class="uw-input-group">
+                <input type="text" id="context" required placeholder="產業領域與目前職稱 (例如：獨立品牌設計師)">
+            </div>
+        </section>
+
+        <section class="uw-section">
+            <h2 class="uw-section-title">貳、 焦慮的錨點 (Pain Point)</h2>
+            <p class="uw-section-desc">請用最直白的語言，告訴我您卡在哪裡？不需要專有名詞。</p>
+            
+            <div class="uw-input-group">
+                <input type="text" id="pain_input" required placeholder="您目前最大的工作困擾是： (例如：要把好幾份英文報告整理成簡報)">
+            </div>
+
+            <div class="uw-input-group" style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
+                <label style="margin: 0;">這項困擾，大約</label>
+                <select id="pain_freq" style="padding: 0 5px; width: 80px;">
+                    <option value="每天">每天</option>
+                    <option value="每週">每週</option>
+                    <option value="每月">每月</option>
+                </select>
+                <label style="margin: 0;">會剝奪您</label>
+                <input type="number" id="pain_time" min="0.5" step="0.5" required style="width: 60px; text-align: center;" placeholder="3">
+                <label style="margin: 0;">小時的生活餘裕。</label>
+            </div>
+
+            <div id="dynamic_summary">
+                <span style="opacity: 0.5;">(您的困擾將在此即時澄澈...)</span>
+            </div>
+        </section>
+
+        <section class="uw-section">
+            <h2 class="uw-section-title">參、 期待的通透 (Outcome)</h2>
+            <p class="uw-section-desc">請直接點選您希望在這 15 分鐘會面後，帶走的具體成果：</p>
+            <div class="uw-radio-group">
+                <label class="uw-radio-option">
+                    <input type="radio" name="outcome" value="一份能直接向老闆報告的「一頁式精要 (One-Pager)」" required> 
+                    A. 一份能直接向老闆報告的「一頁式精要 (One-Pager)」
+                </label>
+                <label class="uw-radio-option">
+                    <input type="radio" name="outcome" value="一份套用您指定風格的「視覺化簡報結構」"> 
+                    B. 一份套用您指定風格的「視覺化簡報結構」
+                </label>
+                <label class="uw-radio-option">
+                    <input type="radio" name="outcome" value="一份抓出魔鬼細節的「合約/長文風險摘要」"> 
+                    C. 一份抓出魔鬼細節的「合約/長文風險摘要」
+                </label>
+                <label class="uw-radio-option">
+                    <input type="radio" name="outcome" value="一段有溫度、能直接發布的「社群品牌文案」"> 
+                    D. 一段有溫度、能直接發布的「社群品牌文案」
+                </label>
+                <label class="uw-radio-option">
+                    <input type="radio" name="outcome" id="outcome_other_radio" value="other"> 
+                    <span style="white-space: nowrap;">E. 其他期待：</span>
+                    <input type="text" id="outcome_other_text" class="inline-text-input" placeholder="(請簡述您的期待)">
+                </label>
+            </div>
+        </section>
+
+        <section class="uw-section">
+            <label class="uw-boundary-check">
+                <input type="checkbox" required>
+                <span>我理解 UW 的 Agent 將在背景進行重度運算。我們約定的 15 分鐘會面，將專注於「品味產出結果」與「進行最後參數微調」，而非從零開始的需求發想。</span>
+            </label>
+        </section>
+
+        <button type="submit" class="uw-submit-btn">送出需求，靜待澄澈</button>
+    </form>
+</div>
+
+<div id="uw-loading">
+    <svg width="40" height="40" viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="40" stroke="#C96541" stroke-width="4" fill="none" stroke-dasharray="250" stroke-dashoffset="0">
+            <animate attributeName="stroke-dashoffset" from="250" to="0" dur="2s" repeatCount="indefinite" />
+        </circle>
+    </svg>
+    <span>澄澈冷萃中，PDF即將下沉...</span>
+</div>
+
+<div id="uw-pdf-template">
+    <div class="pdf-header">
+        <svg class="pdf-logo" viewBox="0 0 100 100">
+            <path d="M 50,20 Q 80,20 80,50 Q 80,80 50,80 Q 20,80 20,50 Q 20,20 50,20 Z" />
+            <path d="M 50,20 L 50,10 Q 55,5 60,10" />
+        </svg>
+        <div class="pdf-brand">餘 韻</div>
+        <div class="pdf-title">專屬冷萃規格單 (Yu Yun Specification)</div>
+    </div>
+
+    <div class="pdf-section">
+        <div class="pdf-label">壹、客戶尊稱與輪廓 Context</div>
+        <div class="pdf-value">
+            <span id="pdf-client-name-val"></span> ｜ 
+            <span id="pdf-context-val"></span>
+        </div>
+    </div>
+
+    <div class="pdf-section">
+        <div class="pdf-label">貳、現狀與焦慮量化 Pain & Friction</div>
+        <div class="pdf-value" id="pdf-pain-desc-val" style="color: var(--primary-color); font-weight: 700;">
+            </div>
+    </div>
+
+    <div class="pdf-section">
+        <div class="pdf-label">參、期待的成品通透 Outcome</div>
+        <div class="pdf-value" id="pdf-outcome-val"></div>
+    </div>
+
+    <div class="pdf-boundary">
+        我們遵守「資料零留存 (Data Blackhole)」之保密原則，您的原料絕不作為母模型訓練。
+        我已充分理解：UW 我們約定的 15 分鐘會面，將專注於「品味產出結果」與「進行參數微調」，而非從零開始的需求發想。
+    </div>
+</div>
+
+<script>
+    // --- 1. 即時動態回饋邏輯 (修復並啟用) ---
+    const painInput = document.getElementById('pain_input');
+    const painFreq = document.getElementById('pain_freq');
+    const painTime = document.getElementById('pain_time');
+    const dynamicSummary = document.getElementById('dynamic_summary');
+
+    function updateSummary() {
+        const problem = painInput.value.trim();
+        const freq = painFreq.value;
+        const time = painTime.value;
+
+        if (problem || time) {
+            const problemText = problem ? `<strong style="color: var(--primary-color);">${problem}</strong>` : '某項繁雜的工作';
+            const timeText = time ? `<strong style="color: var(--primary-color);">${time}</strong>` : '數';
+            
+            dynamicSummary.innerHTML = `👉 <strong>您的現狀：</strong>您目前面臨 ${problemText} 的困難，這件事 ${freq} 大約需花費 ${timeText} 個小時處理。`;
+        } else {
+            dynamicSummary.innerHTML = '<span style="opacity: 0.5;">(您的困擾將在此即時澄澈...)</span>';
+        }
+    }
+
+    painInput.addEventListener('input', updateSummary);
+    painFreq.addEventListener('change', updateSummary);
+    painTime.addEventListener('input', updateSummary);
+
+    // 處理 Option E 點選時自動 focus 輸入框
+    const outcomeOtherRadio = document.getElementById('outcome_other_radio');
+    const outcomeOtherText = document.getElementById('outcome_other_text');
+    outcomeOtherText.addEventListener('focus', () => { outcomeOtherRadio.checked = true; });
+
+    // --- 2. 一鍵 PDF 冷萃與下載邏輯 (無縫整合) ---
+    const form = document.getElementById('uw-cold-brew-form');
+    const loading = document.getElementById('uw-loading');
+    const pdfTemplate = document.getElementById('uw-pdf-template');
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        // 驗證 Option E 是否填寫
+        if (outcomeOtherRadio.checked && outcomeOtherText.value.trim() === '') {
+            alert('請在選項 E 填寫您的具體期待。');
+            outcomeOtherText.focus();
+            return;
+        }
+
+        loading.style.display = 'flex';
+
+        try {
+            // 抓取資料
+            const clientName = document.getElementById('client_name').value;
+            document.getElementById('pdf-client-name-val').textContent = clientName;
+            document.getElementById('pdf-context-val').textContent = document.getElementById('context').value;
+            
+            // 將即時生成的量化文字直接塞進 PDF
+            document.getElementById('pdf-pain-desc-val').innerHTML = dynamicSummary.innerHTML.replace('👉 ', '');
+
+            // 判斷 Outcome 抓取邏輯
+            const selectedOutcome = document.querySelector('input[name="outcome"]:checked');
+            let outcomeText = selectedOutcome.value;
+            if (outcomeText === 'other') {
+                outcomeText = outcomeOtherText.value;
+            }
+            document.getElementById('pdf-outcome-val').textContent = outcomeText;
+
+            // 顯示模板截圖
+            pdfTemplate.style.display = 'block';
+
+            const canvas = await html2canvas(pdfTemplate, {
+                scale: 2,
+                backgroundColor: '#F6F4EB'
+            });
+
+            pdfTemplate.style.display = 'none';
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+            const imgProps = doc.getImageProperties(canvas.toDataURL('image/png'));
+            const pdfWidth = doc.internal.pageSize.getWidth();
+            const pdfHeight = doc.internal.pageSize.getHeight();
+            const padding = 30; 
+            const a4WidthContent = pdfWidth - padding * 2;
+            const a4HeightContent = pdfHeight - padding * 2;
+            const ratio = imgProps.width / imgProps.height;
+            const renderWidth = Math.min(a4WidthContent, a4HeightContent * ratio);
+            const renderHeight = renderWidth / ratio;
+            const x = padding + (a4WidthContent - renderWidth) / 2;
+            const y = padding; 
+
+            doc.addImage(canvas.toDataURL('image/png'), 'PNG', x, y, renderWidth, renderHeight);
+            doc.save(`UW餘韻_冷萃規格單_${clientName}.pdf`);
+
+            loading.style.display = 'none';
+
+        } catch (error) {
+            console.error(error);
+            loading.style.display = 'none';
+            alert('抱歉，冷萃過程發生錯誤，請稍後再試。');
+        }
+    });
+</script>
+
+</body>
+</html>
